@@ -54,3 +54,29 @@ describe('createClient', () => {
         expect((client as unknown as { loadCSRFForApi: boolean }).loadCSRFForApi).toBe(true);
     });
 });
+
+describe('a failed request in the browser (no login token)', () => {
+    it('carries neither the body, the CSRF token, the request, its cause nor its event', async () => {
+        const client = createClient({ baseUrl: 'https://example.invalid' });
+        (client as unknown as { csrfToken?: string }).csrfToken = 'csrf-dummy-value';
+        const ax = (client as unknown as { ax: { defaults: { adapter: unknown } } }).ax;
+        ax.defaults.adapter = async (config: { headers: Record<string, unknown>; data: unknown }) => {
+            const sent = { headers: { ...config.headers }, data: config.data };
+            throw Object.assign(new Error('Network Error'), {
+                isAxiosError: true,
+                config,
+                request: { sent },
+                cause: { sent },
+                event: { target: { sent } },
+            });
+        };
+        const err = (await client.post('/x', { password: 'pw-dummy-value' }).catch((e: unknown) => e)) as Record<string, unknown>;
+        const text = JSON.stringify(err, Object.getOwnPropertyNames(err));
+        expect(text).toContain('Network Error');
+        expect(text).not.toContain('pw-dummy-value');
+        expect(text).not.toContain('csrf-dummy-value');
+        expect(err.request).toBeUndefined();
+        expect(err.cause).toBeUndefined();
+        expect(err.event).toBeUndefined();
+    });
+});

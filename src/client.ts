@@ -73,35 +73,74 @@ interface AxLike {
 
 type HeaderBag = Record<string, unknown> & { delete?: (name: string) => unknown };
 
-function stripAuthorization(headers: unknown): void {
+/** Headers that carry the caller's credentials or session; none of them belongs in an error. */
+const SESSION_HEADERS = ['Authorization', 'CSRF-Token', 'Cookie'];
+const SESSION_HEADER_KEYS = SESSION_HEADERS.map((name) => name.toLowerCase());
+
+function stripSessionHeaders(headers: unknown): void {
     if (!headers || typeof headers !== 'object') return;
     const bag = headers as HeaderBag;
-    if (typeof bag.delete === 'function') bag.delete('Authorization');
+    if (typeof bag.delete === 'function') for (const name of SESSION_HEADERS) bag.delete(name);
     for (const key of Object.keys(bag)) {
-        if (key.toLowerCase() === 'authorization') delete bag[key];
+        if (SESSION_HEADER_KEYS.includes(key.toLowerCase())) delete bag[key];
     }
     // axios keeps per-method and common defaults in nested objects
     for (const nested of ['common', 'get', 'post', 'put', 'patch', 'delete', 'head', 'options']) {
         const inner = bag[nested];
-        if (inner && typeof inner === 'object') stripAuthorization(inner);
+        if (inner && typeof inner === 'object') stripSessionHeaders(inner);
     }
 }
 
-/** Removes the `request` property (a live `ClientRequest` in Node); falls back to `undefined` if it can't be deleted. */
-function dropRequest(holder: { request?: unknown } | undefined): void {
-    if (!holder || typeof holder !== 'object' || !('request' in holder)) return;
+/** Removes `key` from `holder`; falls back to `undefined` if it can't be deleted. */
+function drop(holder: object | undefined, key: string): void {
+    if (!holder || typeof holder !== 'object' || !(key in holder)) return;
+    const bag = holder as Record<string, unknown>;
     try {
-        delete holder.request;
+        delete bag[key];
     } catch {
         /* fall through */
     }
-    if ('request' in holder) {
+    if (key in bag) {
         try {
-            holder.request = undefined;
+            Object.defineProperty(bag, key, { value: undefined, configurable: true, writable: true });
         } catch {
             /* nothing more to do */
         }
     }
+}
+
+/** A request's config without the body and the session headers (the config is the error's own copy). */
+function scrubConfig(config: unknown): void {
+    if (!config || typeof config !== 'object') return;
+    drop(config, 'data'); // the request body: passwords, settings
+    stripSessionHeaders((config as { headers?: unknown }).headers);
+}
+
+interface ErrorLike {
+    config?: unknown;
+    request?: unknown;
+    response?: { config?: unknown; request?: unknown };
+    cause?: unknown;
+    event?: unknown;
+}
+
+/**
+ * Removes from a rejected request's error what the request sent: the body and the session headers of its config,
+ * the request objects (with the Node http adapter the live `ClientRequest`, which holds every header in several places,
+ * socket and agent included), `cause` (client >= 1.7.4 wraps a timeout and keeps the original error, with its config and
+ * request, as `cause`) and `event` (a failed XMLHttpRequest's). The status, the answer and the message stay.
+ */
+function scrubError(error: unknown, seen = new Set<unknown>()): void {
+    if (!error || typeof error !== 'object' || seen.has(error)) return;
+    seen.add(error);
+    const e = error as ErrorLike;
+    scrubConfig(e.config);
+    scrubConfig(e.response?.config);
+    drop(e, 'request');
+    drop(e.response, 'request');
+    scrubError(e.cause, seen); // in case someone else holds on to it
+    drop(e, 'cause');
+    drop(e, 'event');
 }
 
 /**
@@ -113,11 +152,11 @@ function dropRequest(holder: { request?: unknown } | undefined): void {
  *
  * Options: `baseUrl` (browser default: `instanceBaseUrl()`; required outside a browser, else `MissingBaseUrlError`),
  * `loginToken` (sent as `Authorization: Login <token>`, as ct-radius does, without the client's own 401 re-login),
- * `timeoutMs` (per-request timeout). A rejected request never carries the login token: an interceptor removes
- * `Authorization` from the error's config headers and drops the error's request objects (`error.request`,
- * `error.response.request`: with the Node http adapter these are the live `ClientRequest`, which holds the header in
- * several places, socket and agent included) before rethrowing. Note: the client's own debug error logger and
- * `notifyUnauthenticated` callbacks run before this strip; both are off by default.
+ * `timeoutMs` (per-request timeout). A rejected request never carries what it sent, with or without a login token:
+ * an interceptor removes the request body and the `Authorization`, `CSRF-Token` and `Cookie` headers from the error's
+ * config, and drops the error's request objects, its `cause` and its `event` before rethrowing (see `scrubError`).
+ * The status and the answer stay, so `mapCtError` maps it as before. Note: the client's own debug error logger and
+ * `notifyUnauthenticated` callbacks run before this scrub; both are off by default.
  */
 export function createClient(options: ClientOptions = {}): ChurchToolsClient {
     const client = new ChurchToolsClient();
@@ -128,15 +167,11 @@ export function createClient(options: ClientOptions = {}): ChurchToolsClient {
     client.setNeedsAuthentication(true);
     if (options.loginToken !== undefined) {
         ax.defaults.headers.common['Authorization'] = 'Login ' + options.loginToken;
-        ax.interceptors.response.use(undefined, (error: unknown) => {
-            const e = error as { config?: { headers?: unknown }; request?: unknown; response?: { config?: { headers?: unknown }; request?: unknown } };
-            stripAuthorization(e?.config?.headers);
-            stripAuthorization(e?.response?.config?.headers);
-            dropRequest(e);
-            dropRequest(e?.response);
-            return Promise.reject(error);
-        });
     }
+    ax.interceptors.response.use(undefined, (error: unknown) => {
+        scrubError(error);
+        return Promise.reject(error);
+    });
     if (options.timeoutMs !== undefined) {
         client.setRequestTimeout(options.timeoutMs); // the client's abort signal (what its requests actually use)
         ax.defaults.timeout = options.timeoutMs; // axios' own timeout, same value
