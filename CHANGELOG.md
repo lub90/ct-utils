@@ -3,6 +3,23 @@
 Sections: Added / Changed / Fixed / Removed. Breaking changes are marked. Versions follow semver; in 0.x a minor bump
 is breaking and a patch is not.
 
+## 0.1.1 (2026-11-27)
+
+### Fixed
+
+- `createClient`: a rejected request no longer carries what it sent. Before, only `Authorization` and the request
+  objects were removed, and only with a `loginToken`. Now, with or without one, the error loses the request body
+  (`config.data`: passwords, settings), the `Authorization`, `CSRF-Token` and `Cookie` headers, `request`, `cause` and
+  `event`. `cause` mattered from `@churchtools/churchtools-client` 1.7.4 on: it wraps a timeout in a new error and keeps
+  the original, with the login token in its config and request, as `cause`. The status, the answer and the message
+  stay, so `mapCtError` and callers that decide on them behave as before.
+
+### Changed
+
+- Development and tests use `@churchtools/churchtools-client` ^1.7.4 (the peer range stays `>=1.7.1`).
+- Development dependencies: `cross-spawn` 7.1.2 and `minimatch` 11.0.10 (security advisories; not part of the
+  published package).
+
 ## 0.1.0 (2026-11-16)
 
 ### Added

@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AxiosRequestConfig } from 'axios';
 import type { AxiosInstance } from 'axios';
 import { createClient, MissingBaseUrlError } from './client';
+import { mapCtError } from './api';
+import { CtForbiddenError } from './errors';
 import { containsDeep } from './test-helpers';
 
 /** `ax` is `private` in the client's typings but public at runtime. */
@@ -13,6 +15,8 @@ const ax = (client: unknown): AxiosInstance => (client as { ax: AxiosInstance })
 
 const BASE = 'https://x.example';
 const TOKEN = 'tok-dummy-value';
+const CSRF = 'csrf-dummy-value';
+const PASSWORD = 'pw-dummy-value';
 
 describe('Node', () => {
     it('without baseUrl outside a browser it throws MissingBaseUrlError', () => {
@@ -103,6 +107,12 @@ describe('Node', () => {
         let port = 0;
         beforeAll(async () => {
             server = createServer((req, res) => {
+                if (req.url === '/api/stall') return; // never answers: the client's timeout fires
+                if (req.url === '/api/csrftoken') {
+                    res.setHeader('content-type', 'application/json');
+                    res.end(JSON.stringify({ data: CSRF }));
+                    return;
+                }
                 const status = Number((req.url ?? '').match(/\/api\/status\/(\d+)/)?.[1] ?? 500);
                 res.statusCode = status;
                 res.setHeader('content-type', 'application/json');
@@ -136,5 +146,86 @@ describe('Node', () => {
             expect(inspect(err, { depth: null, showHidden: true })).not.toContain(TOKEN);
             expect(JSON.stringify(err, Object.getOwnPropertyNames(err))).not.toContain(TOKEN);
         });
+
+        /** Every way a caller might render or log the error; none may show `secret`. */
+        function expectNowhere(err: unknown, secret: string): void {
+            expect(containsDeep(err, secret)).toBe(false);
+            expect(inspect(err, { depth: null, showHidden: true })).not.toContain(secret);
+            expect(JSON.stringify(err, Object.getOwnPropertyNames(err as object))).not.toContain(secret);
+            expect(String(err)).not.toContain(secret);
+        }
+
+        async function failure(promise: Promise<unknown>): Promise<Error> {
+            const err = await promise.then(
+                () => new Error('expected a rejection'),
+                (e: unknown) => e as Error,
+            );
+            expect(err.message).not.toBe('expected a rejection');
+            return err;
+        }
+
+        it('a timed-out request does not contain the token, not even in its cause', async () => {
+            const client = createClient({ baseUrl: `http://127.0.0.1:${port}`, loginToken: TOKEN, timeoutMs: 200 });
+            const err = await failure(client.get('/stall'));
+            expectNowhere(err, TOKEN);
+        });
+
+        it.each([
+            ['with', TOKEN],
+            ['without', undefined],
+        ] as const)('a failed write (%s a login token) contains neither the request body nor the CSRF token', async (_, loginToken) => {
+            for (const target of [port, await freePort()]) {
+                const client = createClient({ baseUrl: `http://127.0.0.1:${target}`, loginToken, timeoutMs: 2000 });
+                (client as unknown as { csrfToken?: string }).csrfToken = CSRF; // as if fetched earlier (a refused port can't serve it)
+                const err = await failure(client.post('/status/500', { password: PASSWORD }));
+                expectNowhere(err, PASSWORD);
+                expectNowhere(err, CSRF);
+                if (loginToken) expectNowhere(err, loginToken);
+            }
+        });
+
+        it('a timed-out write contains neither the request body nor the CSRF token', async () => {
+            const client = createClient({ baseUrl: `http://127.0.0.1:${port}`, timeoutMs: 200 });
+            (client as unknown as { csrfToken?: string }).csrfToken = CSRF;
+            const err = await failure(client.post('/stall', { password: PASSWORD }));
+            expectNowhere(err, PASSWORD);
+            expectNowhere(err, CSRF);
+        });
+
+        it('a scrubbed error keeps the status and the answer, so mapCtError still maps it', async () => {
+            const client = createClient({ baseUrl: `http://127.0.0.1:${port}`, loginToken: TOKEN });
+            const err = await failure(client.post('/status/403', { password: PASSWORD }));
+            expect((err as { response?: { status?: number } }).response?.status).toBe(403);
+            expect(mapCtError(err)).toBeInstanceOf(CtForbiddenError);
+        });
+
+        it('the CSRF token fetched from ChurchTools is sent and never part of an error', async () => {
+            const client = createClient({ baseUrl: `http://127.0.0.1:${port}` });
+            const err = await failure(client.post('/status/500', { password: PASSWORD }));
+            expect((client as unknown as { csrfToken?: string }).csrfToken).toBe(CSRF); // fetched, so it was sent
+            expectNowhere(err, CSRF);
+            expectNowhere(err, PASSWORD);
+        });
+    });
+
+    it('scrubbing an error does not change later requests (body, CSRF token, login token)', async () => {
+        const client = createClient({ baseUrl: BASE, loginToken: 'tok' });
+        (client as unknown as { csrfToken?: string }).csrfToken = CSRF;
+        const sent: Array<{ auth: unknown; csrf: unknown; data: unknown }> = [];
+        let fail = true;
+        ax(client).defaults.adapter = (async (config: AxiosRequestConfig) => {
+            const headers = config.headers as Record<string, unknown>;
+            sent.push({ auth: headers.Authorization, csrf: headers['CSRF-Token'], data: config.data });
+            if (fail) throw Object.assign(new Error('Network Error'), { isAxiosError: true, config, cause: { config } });
+            return { status: 200, statusText: 'OK', data: {}, headers: {}, config };
+        }) as never;
+        await client.post('/x', { password: PASSWORD }).catch(() => undefined);
+        fail = false;
+        await client.post('/x', { password: PASSWORD });
+        expect(sent).toHaveLength(2);
+        expect(sent[1]).toEqual(sent[0]);
+        expect(sent[1]?.auth).toBe('Login tok');
+        expect(sent[1]?.csrf).toBe(CSRF);
+        expect(String(sent[1]?.data)).toContain(PASSWORD);
     });
 });
