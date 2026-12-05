@@ -17,6 +17,8 @@ is breaking and a patch is not.
 ### Changed
 
 - Development and tests use `@churchtools/churchtools-client` ^1.7.4 (the peer range stays `>=1.7.1`).
+- Development dependencies: `cross-spawn` 7.1.2 and `minimatch` 11.0.10 (security advisories; not part of the
+  published package).
 
 ## 0.1.0 (2026-11-16)
 
