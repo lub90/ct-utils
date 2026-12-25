@@ -3,6 +3,15 @@
 Sections: Added / Changed / Fixed / Removed. Breaking changes are marked. Versions follow semver; in 0.x a minor bump
 is breaking and a patch is not.
 
+## 0.1.2 (2026-12-25)
+
+### Fixed
+
+- `./testing`, `./fake`: `setPersonPassword` with the person's first name in the password (in any case) is refused
+  (`CtPasswordNotSetError`, `answer: 'fail'`), as ChurchTools 3.140.2 does. The contract case expected the old answer
+  and failed against a current instance. `createCtApi` is unchanged.
+- Development dependency axios 1.22.0 (GHSA-26pv-57r2-4g6r); nothing changes for a consumer.
+
 ## 0.1.1 (2026-11-27)
 
 ### Fixed
