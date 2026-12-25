@@ -146,8 +146,9 @@ export interface CtApi {
      * Sets another person's password with the legacy AJAX call `churchdb/ajax` `setPersonPassword` (wizard spec W8; no
      * REST call can, and `PUT /persons/{id}/password` changes the caller's own). Through the client's `oldApi`: it
      * fetches the CSRF token, sends it as `CSRF-Token` and resolves only on a JSON answer with `status: 'success'`.
-     * Every other outcome is `CtPasswordNotSetError` (measured: `200 status fail` without "simulate persons", `401`
-     * without the token, `404` for an unknown person). The password is never logged and never part of an error.
+     * Every other outcome is `CtPasswordNotSetError` (measured: `200 status fail` without "simulate persons" and for a
+     * password ChurchTools refuses, such as one with the person's first name in it; `401` without the token, `404` for
+     * an unknown person). The password is never logged and never part of an error.
      */
     setPersonPassword(personId: number, password: string): Promise<void>;
     /**

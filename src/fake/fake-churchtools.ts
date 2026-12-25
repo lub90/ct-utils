@@ -667,13 +667,17 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             if (!p) throw new CtHttpError(404, `Person [${personId}] not found.`);
             return { firstName: p.firstName, lastName: p.lastName, cmsUserId: p.cmsUserId ?? '' };
         },
-        async setPersonPassword(personId) {
+        async setPersonPassword(personId, password) {
             step();
             if (ajaxDisabled) throw new CtPasswordNotSetError({ httpStatus: 404 });
             // Measured: without "simulate persons" ChurchTools answers 200 with status fail (2026-11-11); an unknown
-            // person, also one deleted a moment ago, is a 404 (2026-11-15). No password is refused (2026-11-15).
+            // person, also one deleted a moment ago, is a 404 (2026-11-15). A password with the first name in it, in any
+            // case, is refused like a missing right (2026-12-25, ChurchTools 3.140.2). ChurchTools also refuses short and
+            // simple passwords; the exact rules aren't known, so the fake accepts those.
             if (current === null || !seed.superAdminIds?.includes(current)) throw new CtPasswordNotSetError({ answer: 'fail' });
-            if (!persons.some((p) => p.id === personId)) throw new CtPasswordNotSetError({ httpStatus: 404 });
+            const person = persons.find((p) => p.id === personId);
+            if (!person) throw new CtPasswordNotSetError({ httpStatus: 404 });
+            if (person.firstName !== '' && password.toLowerCase().includes(person.firstName.toLowerCase())) throw new CtPasswordNotSetError({ answer: 'fail' });
             passwordsSet.push(personId);
         },
         async createOAuthClient(name, redirectUri) {

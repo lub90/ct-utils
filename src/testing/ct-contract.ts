@@ -774,9 +774,12 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             const { admin } = s.rights;
             const { id } = await throwawayPerson(s);
             await expect(admin.setPersonPassword(id, 'Contract0Probe0Password0Value0Ab')).resolves.toBeUndefined();
-            // Measured 2026-11-15: ChurchTools refuses no password through this call, not even one with a part of the
-            // name; so a refusal can't be told from a failure, and a caller has to check its own rules.
-            await expect(admin.setPersonPassword(id, `xx${s.tempName}Api0xx`)).resolves.toBeUndefined();
+            // Measured 2026-12-25 (ChurchTools 3.140.2): a password with the person's first name in it, in any case, is
+            // refused with the same answer as a missing right. (Earlier versions refused no password.) So a caller can't
+            // tell the reason and has to check its own rules.
+            for (const name of [s.tempName, s.tempName.toLowerCase()]) {
+                await expect(admin.setPersonPassword(id, `Qz7w${name}Rk29vLm4TnXy8`)).rejects.toMatchObject({ name: 'CtPasswordNotSetError', answer: 'fail' });
+            }
             // A person that existed a moment ago (never a guessed ID, which could belong to a real person): 404.
             const gone = await throwawayPerson(s);
             await admin.deletePerson(gone.id);
