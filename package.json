@@ -1,6 +1,6 @@
 {
     "name": "ct-utils",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "description": "Framework-free ChurchTools and KV-store helpers for browser and Node.",
     "license": "MIT",
     "type": "module",
