@@ -67,6 +67,10 @@ describe('mergeGrants', () => {
     it('one entry per domain and right, with every ID once, in the order they appear', () => {
         expect(mergeGrants([grant(1, 10, [1]), grant(1, 11), grant(2, 10, [5]), grant(1, 10, [2, 1]), grant(1, 11)])).toEqual([grant(1, 10, [1, 2]), grant(1, 11), grant(2, 10, [5])]);
     });
+    it('keeps the IDs of a right that is granted without IDs, too', () => {
+        expect(mergeGrants([grant(1, 10), grant(1, 10, [1])])).toEqual([grant(1, 10, [1])]);
+        expect(mergeGrants([grant(1, 10, [1]), grant(1, 10)])).toEqual([grant(1, 10, [1])]);
+    });
     it('keeps a person and a group role with the same ID apart', () => {
         const person: PermissionChange = { ...grant(1, 10, [2]), domainType: 'person' };
         expect(mergeGrants([grant(1, 10, [1]), person])).toEqual([grant(1, 10, [1]), person]);
@@ -152,8 +156,11 @@ describe('safeRevoke', () => {
     it('a selection that can’t be read back is RevokeUnverifiedError', async () => {
         const { ct } = role([1, 2]);
         const read = ct.domainPermissions.getMockImplementation()!;
-        ct.domainPermissions.mockImplementationOnce(read).mockRejectedValueOnce(new CtHttpError(500));
-        await expect(safeRevoke(ct, DOMAIN, 10, 2)).rejects.toBeInstanceOf(RevokeUnverifiedError);
+        const refused = new CtHttpError(500);
+        ct.domainPermissions.mockImplementationOnce(read).mockRejectedValueOnce(refused);
+        const error = await safeRevoke(ct, DOMAIN, 10, 2).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(RevokeUnverifiedError);
+        expect(error).toMatchObject({ cause: refused });
     });
     it('retries only the delete: one that was applied but answered 403 is still read back', async () => {
         const { ct, held } = role([1, 2, 3], () => [1, 2, 3]);

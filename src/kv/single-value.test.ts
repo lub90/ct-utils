@@ -76,6 +76,11 @@ describe('RevisionedValue.save', () => {
         await expect(plain(kv).save({ color: 'red' }, revision)).rejects.toBeInstanceOf(RevisionConflictError);
         expect(kv.writes).toHaveLength(0);
     });
+    it('a legacy value has no revision to count up: RevisionConflictError, nothing written', async () => {
+        const kv = seeded({ colour: 'red' });
+        await expect(withLegacy(kv).save({ color: 'red' }, 4)).rejects.toBeInstanceOf(RevisionConflictError);
+        expect(kv.writes).toHaveLength(0);
+    });
     it.each([['duplicates', [OK, OK]], ['newer', [{ schema: 3, revision: 4 }]]])('never touches %s', async (state, values) => {
         const kv = seeded(...values);
         for (const revision of [null, 4]) await expect(plain(kv).save({ color: 'red' }, revision)).rejects.toThrow(state);
