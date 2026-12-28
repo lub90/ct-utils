@@ -3,6 +3,18 @@
 Sections: Added / Changed / Fixed / Removed. Breaking changes are marked. Versions follow semver; in 0.x a minor bump
 is breaking and a patch is not.
 
+## 0.1.3 (2026-12-28)
+
+### Added
+
+- `.`: rights changes: `withRightsRetry` (waits out ChurchTools' rights cache), `chunked`, `MAX_PERMISSION_CHANGES`,
+  `mergeGrants`, `applyAllPermissions`, and `safeRevoke`, which takes away exactly one selected ID, reads it back and
+  grants back whatever vanished with it (`AlreadyChangedError`, `RevokeUnverifiedError`, `RevokedMoreError`).
+- `.`: groups: `ensureGroup` (create a group with its members, or use an existing one), `groupRoleIds`,
+  `GroupWithoutRolesError`. The group type of a new group is a required option.
+- `.`: `RevisionedValue`, one JSON value per category with a `schema` and a `revision`, conflict-checked on save
+  (`RevisionConflictError`, `InvalidNewValueError`). The check is a function, so any validation library works.
+
 ## 0.1.2 (2026-12-25)
 
 ### Fixed
