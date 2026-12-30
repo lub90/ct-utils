@@ -1,3 +1,10 @@
 node_modules/
 dist/
 .private-terms
+
+# Local working files
+.worktrees/
+.superpowers/
+.claude/settings.local.json
+CLAUDE.local.md
+docs/threat-model/open-gaps.private.md
