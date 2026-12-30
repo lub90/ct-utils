@@ -43,12 +43,12 @@ A release is tagged before a consumer's `package.json` points at it.
   behavior change for existing inputs. New things are added beside the old ones.
 - **Generic** means: no consumer name, no consumer-specific default, no consumer config import. Texts come from the
   caller (no i18n inside the library).
-- Consumers depend on an exact tag (`#v0.1.0`), never on a branch. Their `package-lock.json` records the commit.
+- Consumers depend on an exact tag (`#vX.Y.Z`), never on a branch. Their `package-lock.json` records the commit.
 
 ## Releases
 
 1. Update `CHANGELOG.md`: a section `## X.Y.Z (date)` with Added / Changed / Fixed / Removed, breaking changes marked.
-2. Update `version` in `package.json`.
+2. Update `version` in `package.json` and the tag in the install example in `README.md`.
 3. Merge to `main` and wait for green CI.
 4. Ask the maintainer before tagging or pushing. Then tag `vX.Y.Z` on `main` and push the tag.
 5. Tags are never moved or deleted. A mistake is fixed by the next patch version.

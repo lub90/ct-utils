@@ -16,7 +16,7 @@ in the browser and in Node.
 Depend on an exact tag, never on a branch:
 
 ```sh
-npm install github:lub90/ct-utils#v0.1.0
+npm install github:wirsindcgks/ct-utils#v0.1.3
 ```
 
 `@churchtools/churchtools-client` (>= 1.7.1) is a peer dependency; install it in your project. `ct-utils/testing`
